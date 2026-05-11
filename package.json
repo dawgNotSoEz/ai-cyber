@@ -1,0 +1,19 @@
+{
+  "name": "sentinelx",
+  "version": "1.0.0",
+  "description": "SentinelX - AI-powered cyber incident management system.",
+  "private": true,
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "test": "npm --prefix backend test && npm --prefix frontend test",
+    "type-check": "npm --prefix backend run type-check && npm --prefix frontend run type-check"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT"
+}

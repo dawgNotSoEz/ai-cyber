@@ -1,0 +1,230 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  ADMIN
+  ANALYST
+  REPORTER
+}
+
+enum IncidentCategory {
+  PHISHING
+  MALWARE
+  RANSOMWARE
+  DATA_BREACH
+  WEB_ATTACK
+  NETWORK_INTRUSION
+  SOCIAL_ENGINEERING
+  CREDENTIAL_THEFT
+  INSIDER_THREAT
+  DDOS
+  SQL_INJECTION
+  OTHER
+}
+
+enum IncidentSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  REPORTED
+  UNDER_REVIEW
+  INVESTIGATING
+  CONTAINED
+  RESOLVED
+  CLOSED
+}
+
+enum AuditAction {
+  LOGIN
+  LOGOUT
+  REGISTER
+  UPDATE_PROFILE
+  CREATE_INCIDENT
+  UPDATE_INCIDENT
+  ASSIGN_INCIDENT
+  UPLOAD_EVIDENCE
+  CHANGE_ROLE
+  DELETE_USER
+  GENERATE_REPORT
+  ACCESS_DENIED
+  AI_ANALYSIS
+}
+
+enum NotificationType {
+  NEW_INCIDENT
+  INCIDENT_ASSIGNED
+  INCIDENT_UPDATED
+  CRITICAL_SEVERITY
+  EVIDENCE_UPLOADED
+  DEADLINE_EXCEEDED
+  SYSTEM_ALERT
+}
+
+model User {
+  id                    String         @id @default(cuid())
+  email                 String         @unique
+  passwordHash          String
+  fullName              String
+  organization          String
+  role                  RoleName       @default(REPORTER)
+  roleId                String?
+  roleRef               Role?          @relation(fields: [roleId], references: [id])
+  emailVerified         Boolean        @default(false)
+  emailVerificationToken String?
+  passwordResetOtpHash  String?
+  passwordResetExpires  DateTime?
+  refreshTokenHash      String?
+  failedLoginAttempts   Int            @default(0)
+  lockedUntil           DateTime?
+  lastLoginAt           DateTime?
+  isActive              Boolean        @default(true)
+  createdIncidents      Incident[]     @relation("CreatedIncidents")
+  assignedIncidents     Incident[]     @relation("AssignedIncidents")
+  evidence              Evidence[]
+  auditLogs             AuditLog[]
+  notifications         Notification[]
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@index([email])
+  @@index([role])
+  @@index([roleId])
+  @@index([isActive])
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        RoleName @unique
+  description String
+  permissions Json
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([name])
+}
+
+model Incident {
+  id                   String            @id @default(cuid())
+  incidentId           String            @unique
+  title                String
+  description          String
+  category             IncidentCategory
+  severity             IncidentSeverity  @default(MEDIUM)
+  riskScore            Int               @default(40)
+  status               IncidentStatus    @default(REPORTED)
+  createdById          String
+  createdBy            User              @relation("CreatedIncidents", fields: [createdById], references: [id])
+  assignedAnalystId    String?
+  assignedAnalyst      User?             @relation("AssignedIncidents", fields: [assignedAnalystId], references: [id])
+  dueDate              DateTime?
+  investigationNotes   String?
+  containmentActions   Json              @default("[]")
+  remediationActions   Json              @default("[]")
+  resolutionNotes      String?
+  resolvedAt           DateTime?
+  closedAt             DateTime?
+  evidence             Evidence[]
+  aiReports            AIReport[]
+  auditLogs            AuditLog[]
+  notifications        Notification[]
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  @@index([status, createdAt])
+  @@index([severity, createdAt])
+  @@index([category])
+  @@index([assignedAnalystId])
+}
+
+model Evidence {
+  id              String   @id @default(cuid())
+  incidentId      String
+  incident        Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  fileName        String
+  originalName    String
+  filePath        String
+  fileSize        Int
+  mimeType        String
+  fileHash        String
+  hashAlgorithm   String   @default("SHA256")
+  description     String?
+  tags            Json     @default("[]")
+  chainOfCustody  Json
+  uploadedById    String
+  uploadedBy      User     @relation(fields: [uploadedById], references: [id])
+  uploadedAt      DateTime @default(now())
+
+  @@index([incidentId])
+  @@index([uploadedById])
+  @@index([fileHash])
+}
+
+model AIReport {
+  id                 String           @id @default(cuid())
+  incidentId          String
+  incident            Incident         @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  predictedSeverity   IncidentSeverity
+  confidence          Int
+  classification      IncidentCategory
+  reasoning           String
+  keyIndicators       Json
+  threatsDetected     Json
+  recommendedActions  Json
+  isolationRequired   Boolean          @default(false)
+  credentialReset     Boolean          @default(false)
+  ipBlocksRecommended Json              @default("[]")
+  analysisEngine      String           @default("rule_engine_v1")
+  createdAt           DateTime         @default(now())
+
+  @@index([incidentId])
+}
+
+model AuditLog {
+  id          String      @id @default(cuid())
+  userId      String?
+  user        User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  incidentId  String?
+  incident    Incident?   @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  action      AuditAction
+  entityType  String
+  entityId    String?
+  oldValues   Json?
+  newValues   Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime    @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([entityType])
+  @@index([createdAt])
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incidentId  String?
+  incident    Incident?        @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  type        NotificationType
+  title       String
+  message     String
+  read        Boolean          @default(false)
+  channels    Json             @default("[\"in_app\"]")
+  createdAt   DateTime         @default(now())
+  readAt      DateTime?
+
+  @@index([userId, read])
+  @@index([incidentId])
+}
